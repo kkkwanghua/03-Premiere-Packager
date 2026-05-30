@@ -36,10 +36,20 @@ except ImportError:
         TkinterDnD = None
 
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 CORE_SCRIPT = PROJECT_DIR / "prproj_tool_core.js"
 WINDOW_TITLE = "Premiere Project Packager"
 _DROP_SPLITTER = tk.Tcl()
+
+
+def resolve_node_binary() -> str:
+    bundled_node = PROJECT_DIR / "node"
+    if bundled_node.exists():
+        return str(bundled_node)
+    for candidate in ("/usr/local/bin/node", "/opt/homebrew/bin/node", "/usr/bin/node"):
+        if Path(candidate).exists():
+            return candidate
+    return shutil.which("node") or "node"
 
 
 class CoreCommandError(RuntimeError):
@@ -51,7 +61,7 @@ class CopyCancelledError(RuntimeError):
 
 
 def run_core_command(command: str, **options) -> dict:
-    argv = ["node", str(CORE_SCRIPT), command]
+    argv = [resolve_node_binary(), str(CORE_SCRIPT), command]
     for key, value in options.items():
         if value is None:
             continue

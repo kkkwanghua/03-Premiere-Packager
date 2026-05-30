@@ -10,6 +10,11 @@ PY
 )"
 APP_NAME="Premiere Project Packager-v${VERSION}"
 BUNDLE_ID="com.kkkwanghua.premiereprojectpackager"
+NODE_BIN="$(command -v node || true)"
+if [[ -z "$NODE_BIN" ]]; then
+  echo "Error: node is required to build this app." >&2
+  exit 1
+fi
 
 cd "$SCRIPT_DIR"
 
@@ -34,6 +39,7 @@ python3 -m PyInstaller \
   --osx-bundle-identifier "$BUNDLE_ID" \
   --icon "$SCRIPT_DIR/assets/PremiereProjectPackager.icns" \
   --hidden-import tkinterdnd2 \
+  --add-binary "$NODE_BIN:." \
   --add-data "$SCRIPT_DIR/prproj_tool_core.js:." \
   --add-data "$SCRIPT_DIR/tkinterdnd2:tkinterdnd2" \
   main.py
