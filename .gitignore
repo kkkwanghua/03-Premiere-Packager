@@ -1,0 +1,9 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.log
+*.codex-partial
+media_copy_report.json
+*.xml

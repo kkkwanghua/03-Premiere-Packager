@@ -1,0 +1,10 @@
+{
+  "name": "premiere-project-packager",
+  "version": "1.1.1",
+  "description": "Premiere Pro project media packaging utility",
+  "author": "OpenAI Codex",
+  "scripts": {
+    "start": "python3 main.py",
+    "check": "python3 -m py_compile prproj_gui.py && node -c prproj_tool_core.js"
+  }
+}
