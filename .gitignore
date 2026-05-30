@@ -7,3 +7,6 @@ __pycache__/
 *.codex-partial
 media_copy_report.json
 *.xml
+build/
+*.spec
+assets/*.iconset/
