@@ -41,6 +41,7 @@ python3 -m PyInstaller \
   --hidden-import tkinterdnd2 \
   --add-binary "$NODE_BIN:." \
   --add-data "$SCRIPT_DIR/prproj_tool_core.js:." \
+  --add-data "$SCRIPT_DIR/package.json:." \
   --add-data "$SCRIPT_DIR/tkinterdnd2:tkinterdnd2" \
   main.py
 

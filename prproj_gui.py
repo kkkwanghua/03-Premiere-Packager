@@ -38,7 +38,22 @@ except ImportError:
 
 PROJECT_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 CORE_SCRIPT = PROJECT_DIR / "prproj_tool_core.js"
-WINDOW_TITLE = "Premiere Project Packager"
+PACKAGED_MEDIA_DIR_NAME = "Media"
+PACKAGED_PROJECT_DIR_NAME = "Project"
+
+
+def read_app_version() -> str:
+    package_path = PROJECT_DIR / "package.json"
+    if package_path.exists():
+        try:
+            return json.loads(package_path.read_text(encoding="utf8")).get("version") or "1.1.1"
+        except (OSError, json.JSONDecodeError):
+            pass
+    return "1.1.1"
+
+
+APP_VERSION = read_app_version()
+WINDOW_TITLE = f"Premiere Project Packager v{APP_VERSION}"
 _DROP_SPLITTER = tk.Tcl()
 
 
@@ -337,6 +352,11 @@ class PRProjPackagerApp(ttk.Frame):
 
         ttk.Checkbutton(form, text="保留原目录结构", variable=self.preserve_structure).grid(row=1, column=1, sticky="w")
         ttk.Checkbutton(form, text="覆盖已有文件", variable=self.overwrite).grid(row=2, column=1, sticky="w", pady=(8, 0))
+        ttk.Label(
+            form,
+            text="打包后将自动创建 Media/ 素材文件夹和 Project/ 工程文件夹",
+            style="Hint.TLabel",
+        ).grid(row=3, column=1, sticky="w", pady=(8, 0))
 
         progress_box = ttk.Frame(parent)
         progress_box.pack(fill="x", expand=False, pady=(14, 0))
@@ -907,7 +927,19 @@ class PRProjPackagerApp(ttk.Frame):
                     parent=self.master,
                 )
                 return "打包失败：没有素材盘访问权限"
-            messagebox.showinfo("完成", f"素材打包完成。\n报告: {data['reportPath']}", parent=self.master)
+            project_file = data.get("projectFile") or {}
+            project_status = project_file.get("status", "unknown")
+            completion_message = (
+                "打包完成。\n\n"
+                f"素材目录: {data['mediaDir']}\n"
+                f"工程目录: {data['projectDir']}\n"
+                f"工程副本状态: {project_status}\n"
+                f"报告: {data['reportPath']}"
+            )
+            if data["totals"].get("projectErrors", 0):
+                messagebox.showwarning("打包完成，但工程复制失败", completion_message, parent=self.master)
+                return "打包完成，但工程复制失败"
+            messagebox.showinfo("完成", completion_message, parent=self.master)
             return "打包完成"
         if event_type == "copy_cancelled":
             self.log(json.dumps(data, ensure_ascii=False, indent=2))
@@ -1012,12 +1044,43 @@ class PRProjPackagerApp(ttk.Frame):
             raise
         return copied_for_file
 
+    def _copy_project_file(self, project_path: str, destination: str, overwrite: bool) -> dict:
+        project_dir = os.path.join(destination, PACKAGED_PROJECT_DIR_NAME)
+        os.makedirs(project_dir, exist_ok=True)
+        target_path = os.path.join(project_dir, os.path.basename(project_path))
+        result = {
+            "sourcePath": project_path,
+            "targetPath": target_path,
+            "name": os.path.basename(project_path),
+            "sizeBytes": 0,
+            "status": "pending",
+        }
+        if os.path.exists(project_path):
+            result["sizeBytes"] = normalize_size_bytes(os.path.getsize(project_path))
+        else:
+            result["status"] = "missing"
+            result["error"] = "工程文件不存在"
+            return result
+        if os.path.exists(target_path) and not overwrite:
+            result["status"] = "skipped"
+            result["reason"] = "exists"
+            return result
+        try:
+            shutil.copy2(project_path, target_path)
+            result["status"] = "copied"
+        except OSError as exc:
+            result["status"] = "error"
+            result["error"] = str(exc)
+        return result
+
     def _copy_media_task(self, project_path: str, destination: str) -> dict:
         manifest_payload = self._build_manifest_payload()
         preserve_structure = self.preserve_structure.get()
         overwrite = self.overwrite.get()
 
         os.makedirs(destination, exist_ok=True)
+        media_destination = os.path.join(destination, PACKAGED_MEDIA_DIR_NAME)
+        os.makedirs(media_destination, exist_ok=True)
 
         copied: list[dict] = []
         skipped: list[dict] = []
@@ -1040,7 +1103,7 @@ class PRProjPackagerApp(ttk.Frame):
                 filtered.append(
                     {
                         "sourcePath": item["path"],
-                        "targetPath": destination_path_for_source(destination, item["path"], preserve_structure),
+                        "targetPath": destination_path_for_source(media_destination, item["path"], preserve_structure),
                         "name": item["name"],
                         "sizeBytes": item["sizeBytes"],
                         "reason": "rename_folder",
@@ -1051,7 +1114,7 @@ class PRProjPackagerApp(ttk.Frame):
                 missing.append(
                     {
                         "sourcePath": item["path"],
-                        "targetPath": destination_path_for_source(destination, item["path"], preserve_structure),
+                        "targetPath": destination_path_for_source(media_destination, item["path"], preserve_structure),
                         "name": item["name"],
                         "sizeBytes": item["sizeBytes"],
                     }
@@ -1071,7 +1134,7 @@ class PRProjPackagerApp(ttk.Frame):
 
         for item in selected_items:
             source_path = item["path"]
-            target_path = destination_path_for_source(destination, source_path, preserve_structure)
+            target_path = destination_path_for_source(media_destination, source_path, preserve_structure)
             size_bytes = item["sizeBytes"]
 
             if self.copy_cancel_event.is_set():
@@ -1141,12 +1204,18 @@ class PRProjPackagerApp(ttk.Frame):
         if not cancelled:
             self._emit_copy_progress(total_bytes, total_bytes, total_items, total_items)
 
+        project_copy = None
+        if not cancelled:
+            project_copy = self._copy_project_file(project_path, destination, overwrite)
+
         report = {
             "projectPath": project_path,
             "sequenceUid": manifest_payload["sequenceUid"],
             "sequenceName": manifest_payload["sequenceName"],
             "includeNested": bool(manifest_payload["includeNested"]),
             "destinationDir": destination,
+            "mediaDir": media_destination,
+            "projectDir": os.path.join(destination, PACKAGED_PROJECT_DIR_NAME),
             "preserveStructure": preserve_structure,
             "overwrite": overwrite,
             "cancelled": cancelled,
@@ -1160,6 +1229,9 @@ class PRProjPackagerApp(ttk.Frame):
                 "filtered": len(filtered),
                 "errors": len(errors),
                 "permissionErrors": sum(is_permission_error_message(item.get("error")) for item in errors),
+                "projectCopied": 1 if project_copy and project_copy.get("status") == "copied" else 0,
+                "projectSkipped": 1 if project_copy and project_copy.get("status") == "skipped" else 0,
+                "projectErrors": 1 if project_copy and project_copy.get("status") in {"missing", "error"} else 0,
                 "discoveredSizeBytes": sum(normalize_size_bytes(item.get("sizeBytes")) for item in manifest_payload["items"]),
                 "selectedSizeBytes": total_bytes,
                 "copiedSizeBytes": sum(item["sizeBytes"] for item in copied),
@@ -1169,6 +1241,7 @@ class PRProjPackagerApp(ttk.Frame):
             "missing": missing,
             "filtered": filtered,
             "errors": errors,
+            "projectFile": project_copy,
         }
         report_path = os.path.join(destination, "media_copy_report.json")
         with open(report_path, "w", encoding="utf8") as report_handle:
