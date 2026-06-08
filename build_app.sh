@@ -51,6 +51,13 @@ echo "[4/4] Setting bundle metadata..."
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$PLIST_PATH"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION}" "$PLIST_PATH" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string ${VERSION}" "$PLIST_PATH"
+/usr/libexec/PlistBuddy -c "Set :NSRemovableVolumesUsageDescription 需要访问外置磁盘以复制Premiere工程素材" "$PLIST_PATH" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :NSRemovableVolumesUsageDescription string 需要访问外置磁盘以复制Premiere工程素材" "$PLIST_PATH"
+/usr/libexec/PlistBuddy -c "Set :NSNetworkVolumesUsageDescription 需要访问网络磁盘以复制Premiere工程素材" "$PLIST_PATH" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :NSNetworkVolumesUsageDescription string 需要访问网络磁盘以复制Premiere工程素材" "$PLIST_PATH"
+
+echo "Re-signing bundle after metadata changes..."
+codesign --force --deep --sign - "$APP_PATH"
 
 echo ""
 echo "Built app: $APP_PATH"

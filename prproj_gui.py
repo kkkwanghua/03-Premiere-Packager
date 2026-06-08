@@ -90,6 +90,11 @@ def run_core_command(command: str, **options) -> dict:
     return payload
 
 
+def is_permission_error_message(message: object) -> bool:
+    text = str(message).lower()
+    return "operation not permitted" in text or "permission denied" in text
+
+
 def manifest_status(item: dict) -> str:
     if item.get("missing"):
         return "missing"
@@ -763,10 +768,38 @@ class PRProjPackagerApp(ttk.Frame):
         if not any(item.get("selected") for item in self.manifest_items):
             messagebox.showinfo("提示", "当前没有勾选可打包的素材。", parent=self.master)
             return
+        permission_failure = self._preflight_selected_media_access()
+        if permission_failure:
+            source_path, error = permission_failure
+            messagebox.showerror(
+                "没有素材盘访问权限",
+                (
+                    "应用无法读取素材盘中的文件，打包尚未开始。\n\n"
+                    f"素材: {source_path}\n错误: {error}\n\n"
+                    "请打开‘系统设置 > 隐私与安全性 > 文件与文件夹’或"
+                    "‘完全磁盘访问权限’，允许 Premiere Project Packager "
+                    "访问可移动卷，然后重新启动应用。"
+                ),
+                parent=self.master,
+            )
+            return
         self.copy_cancel_event = threading.Event()
         self.reset_progress_display()
         self.set_copy_button_state("copying")
         self._run_in_thread("正在打包素材… 0.0%", self._copy_media_task, project_path, destination, task_kind="copy", determinate=True)
+
+    def _preflight_selected_media_access(self) -> tuple[str, str] | None:
+        for item in self.manifest_items:
+            source_path = item.get("path", "")
+            if not item.get("selected") or item.get("missing") or not source_path:
+                continue
+            try:
+                with open(source_path, "rb") as source_handle:
+                    source_handle.read(1)
+            except OSError as exc:
+                if isinstance(exc, PermissionError) or is_permission_error_message(exc):
+                    return source_path, str(exc)
+        return None
 
     def request_stop_copy(self) -> None:
         if self.active_task_kind != "copy" or not self.worker_thread or not self.worker_thread.is_alive():
@@ -860,6 +893,20 @@ class PRProjPackagerApp(ttk.Frame):
         if event_type == "copy":
             self.update_progress_display(100.0, "打包完成 100.0%")
             self.log(json.dumps(data, ensure_ascii=False, indent=2))
+            permission_errors = data["totals"].get("permissionErrors", 0)
+            if permission_errors:
+                messagebox.showerror(
+                    "没有素材盘访问权限",
+                    (
+                        f"有 {permission_errors} 个素材因 macOS 权限限制无法复制。\n\n"
+                        "请打开‘系统设置 > 隐私与安全性 > 文件与文件夹’或"
+                        "‘完全磁盘访问权限’，允许 Premiere Project Packager "
+                        "访问可移动卷，然后重新启动应用。\n\n"
+                        f"报告: {data['reportPath']}"
+                    ),
+                    parent=self.master,
+                )
+                return "打包失败：没有素材盘访问权限"
             messagebox.showinfo("完成", f"素材打包完成。\n报告: {data['reportPath']}", parent=self.master)
             return "打包完成"
         if event_type == "copy_cancelled":
@@ -1112,6 +1159,7 @@ class PRProjPackagerApp(ttk.Frame):
                 "missing": len(missing),
                 "filtered": len(filtered),
                 "errors": len(errors),
+                "permissionErrors": sum(is_permission_error_message(item.get("error")) for item in errors),
                 "discoveredSizeBytes": sum(normalize_size_bytes(item.get("sizeBytes")) for item in manifest_payload["items"]),
                 "selectedSizeBytes": total_bytes,
                 "copiedSizeBytes": sum(item["sizeBytes"] for item in copied),
