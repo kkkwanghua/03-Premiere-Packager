@@ -1,6 +1,6 @@
 {
   "name": "premiere-project-packager",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Premiere Pro project media packaging utility",
   "author": "OpenAI Codex",
   "scripts": {

@@ -46,10 +46,10 @@ def read_app_version() -> str:
     package_path = PROJECT_DIR / "package.json"
     if package_path.exists():
         try:
-            return json.loads(package_path.read_text(encoding="utf8")).get("version") or "1.1.1"
+            return json.loads(package_path.read_text(encoding="utf8")).get("version") or "1.1.2"
         except (OSError, json.JSONDecodeError):
             pass
-    return "1.1.1"
+    return "1.1.2"
 
 
 APP_VERSION = read_app_version()
