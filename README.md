@@ -1,25 +1,34 @@
-# Premiere Project Packager
+# Premiere Packager
 
-Premiere Project Packager 是一个用于 Adobe Premiere Pro 工程的序列素材打包工具。它会读取 `.prproj` 工程中的序列，生成指定序列实际使用素材的清单，并将勾选的在线素材复制到目标打包目录。
+Premiere Packager 是一个用于 Adobe Premiere Pro 工程的序列素材打包工具（**纯 Python 标准库实现，零 Node.js / 零 `tkinterdnd2` 依赖**）。它会流式读取 `.prproj` 工程中的序列，生成指定序列实际使用素材的清单，并将勾选的在线素材安全复制到目标打包目录。
 
 ## 主要功能
 
-- 选择 `.prproj` 工程后自动读取序列列表。
-- 针对指定序列生成素材清单。
-- 默认递归包含嵌套序列底层素材，也可以关闭。
-- 支持按自定义关键字筛除素材路径。
-- 显示素材条数、总大小、离线素材数量和复制进度。
-- 打包逻辑为复制，不会移动或删除原工程、原素材。
-- 目标目录已有同名文件时，默认跳过；勾选“覆盖已有文件”后才会覆盖。
-- 打包输出会分开存放：`Media/` 保存素材，`Project/` 保存原 `.prproj` 工程副本，`media_copy_report.json` 保存报告。
-- macOS App 内置 Node 运行时，并声明外置盘/网络盘访问用途。
+- **纯 Python 流式 `.prproj` 解析**：无需 Node.js，不硬编码 PR XML 版本号，正确解码含 `&`/`'`/`"` 的路径，兼容纯音频序列、字幕轨、MOGRT 与合成素材。
+- **macOS 原生拖放**：移除 `tkinterdnd2` 二进制依赖，改用纯标准库 `drop_target.py`（`ctypes` + AppKit），兼容 Tk 8.6 / Tk 9.0 及 Intel / Apple Silicon。
+- **数据安全保障**：
+  - 临时文件（`.packager-partial`）原子替换写入，复制失败或取消时**绝不删除原有目标文件**；
+  - 扁平模式自动检测同名素材冲突（含大小写不敏感冲突），弹窗引导自动重命名去重或切换保留原目录结构；
+  - 保留目录结构时规范化 Windows 盘符 / UNC 路径并阻止 `..` 路径穿越，且禁止源=目标同文件覆盖；
+  - 后台异步执行素材盘权限预检与目标磁盘剩余空间检查，不卡死界面；
+  - 任意单文件失败均清晰汇总原因并告警，避免假成功提示。
+- **清晰清单与体验**：支持排除关键字（与「隐藏离线素材」解耦）、全选/全不选/反选、文件大小与状态列、实时速度（MB/s）与剩余时间（ETA）、「打开目录」按钮。
+- **输出结构**：`Media/` 保存素材，`Project/` 保存原样 `.prproj` 工程副本（不修改工程内路径），`media_copy_report.json` 保存详细报告。
 
 ## 运行方式
 
-开发环境直接运行：
+开发环境直接运行（需要 Tk >= 8.6 的 Python 3.9+）：
 
 ```bash
 python3 main.py
+```
+
+或双击 `PRProjTool.command`。
+
+运行自动化测试：
+
+```bash
+python3 -m unittest discover -s tests -v
 ```
 
 macOS 打包：
@@ -28,17 +37,8 @@ macOS 打包：
 ./build_app.sh
 ```
 
-生成的 App 位于 `dist/` 目录，名称格式为 `Premiere Project Packager-v版本号.app`。
-
-## 使用流程
-
-1. 选择或拖入 Premiere 工程文件。
-2. 等待工具自动读取序列列表。
-3. 选择一个序列并生成素材清单。
-4. 根据需要添加筛选关键字，确认保留的素材数量和总大小。
-5. 选择目标文件夹并开始打包。
-6. 打包完成后，在目标文件夹中查看 `Media/`、`Project/` 和 `media_copy_report.json`。
+生成的 App 位于 `dist/` 目录，名称格式为 `Premiere Packager-v版本号.app`。
 
 ## 版本
 
-当前版本：`1.1.2`
+当前版本：`2.1.0`
